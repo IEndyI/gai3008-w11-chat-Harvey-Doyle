@@ -5,9 +5,9 @@ Flutter로 만든 AI 채팅 화면입니다. 서버 없이 **보내고 받는 �
 
 ## 스크린샷
 
-| 채팅 UI (실습 1) | 입력 중 점 | 오류와 다시 시도 (실습 4) |
-|---|---|---|
-| ![채팅 UI](docs/chat-ui.png) | ![입력 중](docs/typing.png) | ![오류와 다시 시도](docs/error-retry.png) |
+| 채팅 UI + 입력 중 점 (실습 1) | 오류와 다시 시도 (실습 4) |
+|---|---|
+| ![채팅 UI와 입력 중 점](docs/chat-ui.png) | ![오류 말풍선과 다시 시도 버튼](docs/error-retry.png) |
 
 ## 실행
 
