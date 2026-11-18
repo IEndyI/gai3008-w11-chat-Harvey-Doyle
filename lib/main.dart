@@ -21,10 +21,21 @@ class ChatLabApp extends StatelessWidget {
 
 /// 대화 한 줄. 서버 없이 화면만 만들기 위한 최소 모델.
 class ChatMessage {
-  const ChatMessage({required this.text, required this.isUser});
+  const ChatMessage({
+    required this.text,
+    required this.isUser,
+    this.isError = false,
+    this.retryText,
+  });
 
   final String text;
   final bool isUser;
+
+  /// 실습 4 — 응답을 받지 못했을 때 보여 주는 오류 말풍선인지.
+  final bool isError;
+
+  /// 오류 말풍선에서 "다시 시도"를 누르면 다시 보낼 질문.
+  final String? retryText;
 }
 
 class ChatPage extends StatefulWidget {
@@ -48,31 +59,52 @@ class _ChatPageState extends State<ChatPage> {
   /// 아직 답을 못 받은 질문 수. 0보다 크면 "입력 중" 점을 보여 준다.
   int _pending = 0;
 
+  /// 실습 4 — 켜 두면 가짜 서버가 일부러 실패한다. (오류 화면 시연용)
+  bool _offline = false;
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 가짜 서버. 오프라인이면 예외를 던진다. (다음 실습에서 진짜 API로 교체)
+  Future<String> _fakeApi(String question) async {
+    await Future.delayed(const Duration(milliseconds: 1500));
+    if (_offline) {
+      throw Exception('network unavailable');
+    }
+    return '(가짜 응답) 다음 실습에서 진짜 AI 답변을 붙입니다.';
+  }
+
+  /// 질문 하나를 보내고, 성공하면 답을, 실패하면 오류 말풍선을 붙인다.
+  Future<void> _requestReply(String question) async {
+    setState(() => _pending++);
+    try {
+      final answer = await _fakeApi(question);
+      if (!mounted) return;
+      setState(() => _messages.add(ChatMessage(text: answer, isUser: false)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(ChatMessage(
+          text: '응답을 받지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.',
+          isUser: false,
+          isError: true,
+          retryText: question,
+        ));
+      });
+    } finally {
+      if (mounted) setState(() => _pending--);
+    }
+  }
+
   void _send() {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-    setState(() {
-      _messages.add(ChatMessage(text: text, isUser: true));
-      _pending++;
-    });
+    setState(() => _messages.add(ChatMessage(text: text, isUser: true)));
     _controller.clear();
-
-    // 서버가 없으니 1.5초 뒤에 가짜 답을 붙인다. (다음 실습에서 API로 교체)
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      setState(() {
-        _pending--;
-        _messages.add(const ChatMessage(
-            text: '(가짜 응답) 다음 실습에서 진짜 AI 답변을 붙입니다.',
-            isUser: false));
-      });
-    });
+    _requestReply(text);
   }
 
   @override
@@ -80,7 +112,17 @@ class _ChatPageState extends State<ChatPage> {
     return Scaffold(
       // 할 일 5 — Scaffold의 resizeToAvoidBottomInset(기본 true) + SafeArea로
       // 키보드가 올라와도 입력창이 가려지지 않는다.
-      appBar: AppBar(title: const Text('AI Chat — 실습 1')),
+      appBar: AppBar(
+        title: const Text('AI Chat — 실습 1'),
+        actions: [
+          // 실습 4 — 오류 시뮬레이션 스위치 (켜면 다음 응답이 실패한다)
+          IconButton(
+            tooltip: _offline ? '오프라인: 응답이 실패합니다' : '온라인',
+            icon: Icon(_offline ? Icons.wifi_off : Icons.wifi),
+            onPressed: () => setState(() => _offline = !_offline),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -150,7 +192,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 }
 
-/// 말풍선 2종 — 사용자는 오른쪽, AI는 왼쪽.
+/// 말풍선 — 사용자는 오른쪽, AI는 왼쪽, 오류는 빨간 계열.
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.message});
 
@@ -160,6 +202,18 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isUser = message.isUser;
+    final isError = message.isError;
+
+    final background = isError
+        ? colorScheme.errorContainer
+        : isUser
+            ? colorScheme.primaryContainer
+            : colorScheme.surfaceContainerHighest;
+    final foreground = isError
+        ? colorScheme.onErrorContainer
+        : isUser
+            ? colorScheme.onPrimaryContainer
+            : colorScheme.onSurface;
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -168,18 +222,21 @@ class _Bubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         constraints: const BoxConstraints(maxWidth: 420),
         decoration: BoxDecoration(
-          color: isUser
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
+          color: background,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Text(
-          message.text,
-          style: TextStyle(
-            color: isUser
-                ? colorScheme.onPrimaryContainer
-                : colorScheme.onSurface,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isError) ...[
+              Icon(Icons.error_outline, size: 18, color: foreground),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(message.text, style: TextStyle(color: foreground)),
+            ),
+          ],
         ),
       ),
     );
