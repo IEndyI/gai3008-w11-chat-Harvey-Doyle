@@ -1,0 +1,251 @@
+import 'package:flutter/material.dart';
+
+void main() => runApp(const ChatLabApp());
+
+class ChatLabApp extends StatelessWidget {
+  const ChatLabApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'AI Chat — 실습 1',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F6FE4)),
+        useMaterial3: true,
+      ),
+      home: const ChatPage(),
+    );
+  }
+}
+
+/// 대화 한 줄. 서버 없이 화면만 만들기 위한 최소 모델.
+class ChatMessage {
+  const ChatMessage({required this.text, required this.isUser});
+
+  final String text;
+  final bool isUser;
+}
+
+class ChatPage extends StatefulWidget {
+  const ChatPage({super.key});
+
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  /// 실습용 가짜 대화 — API를 붙이기 전까지 이 목록으로 화면을 만든다.
+  final List<ChatMessage> _messages = [
+    ChatMessage(text: '오늘 뭐 배워?', isUser: true),
+    ChatMessage(text: 'AI 챗봇에 움직이는 응답을 붙입니다.', isUser: false),
+    ChatMessage(text: '타이핑 점은 왜 필요해요?', isUser: true),
+    ChatMessage(text: '응답이 1초를 넘으면 앱이 멈춘 것처럼 보이기 때문입니다.', isUser: false),
+  ];
+
+  final TextEditingController _controller = TextEditingController();
+
+  /// 아직 답을 못 받은 질문 수. 0보다 크면 "입력 중" 점을 보여 준다.
+  int _pending = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _messages.add(ChatMessage(text: text, isUser: true));
+      _pending++;
+    });
+    _controller.clear();
+
+    // 서버가 없으니 1.5초 뒤에 가짜 답을 붙인다. (다음 실습에서 API로 교체)
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      setState(() {
+        _pending--;
+        _messages.add(const ChatMessage(
+            text: '(가짜 응답) 다음 실습에서 진짜 AI 답변을 붙입니다.',
+            isUser: false));
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // 할 일 5 — Scaffold의 resizeToAvoidBottomInset(기본 true) + SafeArea로
+      // 키보드가 올라와도 입력창이 가려지지 않는다.
+      appBar: AppBar(title: const Text('AI Chat — 실습 1')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // ─────────────────────────────────────────────────────────
+            // ✅ 할 일 1 — 완료된 부분
+            //    ListView.builder + reverse: true
+            //    · reverse:true면 index 0이 화면 맨 아래(최신)다.
+            //    · 그래서 _messages[length - 1 - i]로 거꾸로 꺼낸다.
+            // ─────────────────────────────────────────────────────────
+            Expanded(
+              child: Stack(
+                children: [
+                  ListView.builder(
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: _messages.length + (_pending > 0 ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      // reverse:true라서 index 0이 맨 아래 — 입력 중 점이 여기 온다.
+                      if (_pending > 0 && index == 0) {
+                        return const _TypingIndicator();
+                      }
+                      final offset = _pending > 0 ? 1 : 0;
+                      final message =
+                          _messages[_messages.length - 1 - (index - offset)];
+                      return _Bubble(message: message);
+                    },
+                  ),
+                  // 할 일 4 — 빈 상태
+                  if (_messages.isEmpty && _pending == 0)
+                    const Center(child: Text('무엇이든 물어보세요')),
+                ],
+              ),
+            ),
+
+            // 할 일 3 — 입력창 (TextField + 전송 버튼)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: '메시지를 입력하세요',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _send,
+                    icon: const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 말풍선 2종 — 사용자는 오른쪽, AI는 왼쪽.
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.message});
+
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isUser = message.isUser;
+
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 420),
+        decoration: BoxDecoration(
+          color: isUser
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          message.text,
+          style: TextStyle(
+            color: isUser
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// AI가 "입력 중"임을 보여 주는 점 3개 애니메이션.
+class _TypingIndicator extends StatefulWidget {
+  const _TypingIndicator();
+
+  @override
+  State<_TypingIndicator> createState() => _TypingIndicatorState();
+}
+
+class _TypingIndicatorState extends State<_TypingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: AnimatedBuilder(
+          animation: _anim,
+          builder: (context, _) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(3, (i) {
+                // 점마다 0.2씩 늦게 위아래로 움직인다.
+                final t = (_anim.value - i * 0.2) % 1.0;
+                final dy = -6 * (t < 0.5 ? (t * 2) : (2 - t * 2));
+                return Transform.translate(
+                  offset: Offset(0, dy),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: colorScheme.onSurfaceVariant,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
