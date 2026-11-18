@@ -107,6 +107,14 @@ class _ChatPageState extends State<ChatPage> {
     _requestReply(text);
   }
 
+  /// 실습 4 — 오류 말풍선을 지우고 같은 질문을 다시 보낸다.
+  void _retry(ChatMessage errorMessage) {
+    final question = errorMessage.retryText;
+    if (question == null) return;
+    setState(() => _messages.remove(errorMessage));
+    _requestReply(question);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -147,7 +155,11 @@ class _ChatPageState extends State<ChatPage> {
                       final offset = _pending > 0 ? 1 : 0;
                       final message =
                           _messages[_messages.length - 1 - (index - offset)];
-                      return _Bubble(message: message);
+                      return _Bubble(
+                        message: message,
+                        onRetry:
+                            message.isError ? () => _retry(message) : null,
+                      );
                     },
                   ),
                   // 할 일 4 — 빈 상태
@@ -194,9 +206,12 @@ class _ChatPageState extends State<ChatPage> {
 
 /// 말풍선 — 사용자는 오른쪽, AI는 왼쪽, 오류는 빨간 계열.
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({required this.message, this.onRetry});
 
   final ChatMessage message;
+
+  /// 오류 말풍선에서 "다시 시도"를 눌렀을 때.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -225,17 +240,32 @@ class _Bubble extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isError) ...[
-              Icon(Icons.error_outline, size: 18, color: foreground),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(message.text, style: TextStyle(color: foreground)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isError) ...[
+                  Icon(Icons.error_outline, size: 18, color: foreground),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child:
+                      Text(message.text, style: TextStyle(color: foreground)),
+                ),
+              ],
             ),
+            // 오류 말풍선에만 "다시 시도" 버튼
+            if (isError && onRetry != null)
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('다시 시도'),
+                style: TextButton.styleFrom(foregroundColor: foreground),
+              ),
           ],
         ),
       ),
